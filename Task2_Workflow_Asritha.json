@@ -1,0 +1,303 @@
+{
+  "name": "Task2_Workflow_Asritha",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "76ea4db1-d419-482a-a92c-5678b66f2b1a",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "path": "morning-brief",
+        "options": {}
+      },
+      "id": "e22a4b92-b439-49c0-bb82-277d337dbe1e",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        100,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://jsonplaceholder.typicode.com/posts",
+        "options": {}
+      },
+      "id": "d04a3e29-a1b9-4f3b-8219-c18274384bfd",
+      "name": "Fetch Posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        320,
+        380
+      ],
+      "onError": "continueRegularInfo"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nif (!items || items.length === 0 || items[0].json.error) {\n  return [{ json: { error: true, message: \"Failed to fetch articles\" } }];\n}\n\n// Sort articles by title length descending (to get the most descriptive articles)\nconst sorted = items.sort((a, b) => {\n  const lenA = a.json.title ? a.json.title.length : 0;\n  const lenB = b.json.title ? b.json.title.length : 0;\n  return lenB - lenA;\n});\n\n// Return only the top 5 articles\nreturn sorted.slice(0, 5);"
+      },
+      "id": "673f4e19-0129-41cb-b8f2-1dcd128214fa",
+      "name": "Filter & Sort Top 5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://jsonplaceholder.typicode.com/users/{{ $json.userId }}",
+        "options": {}
+      },
+      "id": "c198a28e-5b12-421f-829f-092bf983794e",
+      "name": "Enrich User Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        760,
+        380
+      ],
+      "onError": "continueRegularInfo"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "83cfba92-a128-4e8c-8f12-0cf9ab82910a",
+              "leftValue": "={{ $json.company.name.length }}",
+              "rightValue": 15,
+              "operator": {
+                "type": "number",
+                "operation": "larger"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "84cfa9e8-b8cf-4b9e-9182-01dfa82c190a",
+      "name": "Check Company Name",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $credentials.discordWebhookUrl }}",
+        "sendHeaders": true,
+        "headers": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"Automation QA Digest Bot\",\n  \"avatar_url\": \"https://i.imgur.com/4M344x1.png\",\n  \"embeds\": [\n    {\n      \"title\": \"💼 High-Value Corporate User Briefing (Premium)\",\n      \"color\": 1752220,\n      \"description\": \"Enriched dataset identified a premium account with a large corporate entity.\",\n      \"fields\": [\n        {\n          \"name\": \"👤 User Name\",\n          \"value\": \"{{ $json.name }} ({{ $json.username }})\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"📧 Email Address\",\n          \"value\": \"{{ $json.email }}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"🏢 Company Name\",\n          \"value\": \"{{ $json.company.name }} ({{ $json.company.catchPhrase }})\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"📍 Location / Address\",\n          \"value\": \"{{ $json.address.suite }}, {{ $json.address.street }}, {{ $json.address.city }}\",\n          \"inline\": false\n        }\n      ],\n      \"footer\": {\n        \"text\": \"Automation QA Workflow - Asritha\"\n      },\n      \"timestamp\": \"{{ new Date().toISOString() }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "a98cb28e-5c77-48f8-b39f-cc7c827bfae8",
+      "name": "Discord Premium Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1220,
+        280
+      ],
+      "authentication": "genericCredentialType",
+      "genericAuthType": "httpHeaderAuth"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $credentials.discordWebhookUrl }}",
+        "sendHeaders": true,
+        "headers": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"Automation QA Digest Bot\",\n  \"avatar_url\": \"https://i.imgur.com/4M344x1.png\",\n  \"embeds\": [\n    {\n      \"title\": \"📝 Standard User Briefing\",\n      \"color\": 3447003,\n      \"description\": \"Routine user metrics enrichment complete.\",\n      \"fields\": [\n        {\n          \"name\": \"👤 User Name\",\n          \"value\": \"{{ $json.name }} ({{ $json.email }})\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"🏢 Company Name\",\n          \"value\": \"{{ $json.company.name }}\",\n          \"inline\": true\n        }\n      ],\n      \"footer\": {\n        \"text\": \"Automation QA Workflow - Asritha\"\n      },\n      \"timestamp\": \"{{ new Date().toISOString() }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "b8cb9d8e-a238-4b2a-bf3e-11bc92bdfae9",
+      "name": "Discord Standard Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1220,
+        480
+      ],
+      "authentication": "genericCredentialType",
+      "genericAuthType": "httpHeaderAuth"
+    },
+    {
+      "parameters": {},
+      "id": "e3cb8d29-a1b2-4dcf-8e12-b9cf128d9cfa",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        540,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $credentials.discordWebhookUrl }}",
+        "sendHeaders": true,
+        "headers": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"Automation QA Sentry\",\n  \"avatar_url\": \"https://i.imgur.com/h4fP3Xl.png\",\n  \"embeds\": [\n    {\n      \"title\": \"🚨 CRITICAL: Workflow Execution Failure Alert\",\n      \"color\": 15158332,\n      \"description\": \"An exception occurred during execution of the Morning Brief integration pipeline.\",\n      \"fields\": [\n        {\n          \"name\": \"💥 Failed Node Name\",\n          \"value\": \"{{ $json.execution.error.node.name }}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"📦 Error Class\",\n          \"value\": \"{{ $json.execution.error.message }}\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"🆔 Execution ID\",\n          \"value\": \"{{ $json.execution.id }}\",\n          \"inline\": true\n        }\n      ],\n      \"footer\": {\n        \"text\": \"Enterprise Error Mitigation System\"\n      },\n      \"timestamp\": \"{{ new Date().toISOString() }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "f8cb2d8e-c9f2-49aa-92ff-092bf9837cf0",
+      "name": "Discord Error Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        760,
+        100
+      ],
+      "authentication": "genericCredentialType",
+      "genericAuthType": "httpHeaderAuth"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Posts": {
+      "main": [
+        [
+          {
+            "node": "Filter & Sort Top 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter & Sort Top 5": {
+      "main": [
+        [
+          {
+            "node": "Enrich User Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich User Details": {
+      "main": [
+        [
+          {
+            "node": "Check Company Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Company Name": {
+      "main": [
+        [
+          {
+            "node": "Discord Premium Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord Standard Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Discord Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionTimeout": 3600
+  },
+  "meta": {
+    "instanceId": "6b6f3d7706cf40b4b25fbda195f10a86"
+  }
+}

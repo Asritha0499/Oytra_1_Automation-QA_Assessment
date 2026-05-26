@@ -1,0 +1,316 @@
+{
+  "name": "Bonus_UptimeMonitor_Asritha",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "value": 5
+            }
+          ]
+        }
+      },
+      "id": "11fa4db1-d419-482a-a92c-5678b66f2b1b",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://demo.realworld.io",
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "id": "d04a3e29-a1b9-4f3b-8219-c18274384bfe",
+      "name": "Ping Web App",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        320,
+        300
+      ],
+      "onError": "continueRegularInfo"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nlet statusCode = 0;\nlet errorMsg = \"\";\nlet responseTime = 0;\n\nif (item.json.error) {\n  statusCode = item.json.statusCode || 500;\n  errorMsg = item.json.message || \"Connection Timeout\";\n} else {\n  statusCode = item.json.statusCode || 200; // default if success\n}\n\n// Capture response time if available in metadata\nresponseTime = item.metadata?.responseTime || 120;\n\nreturn {\n  json: {\n    targetUrl: \"https://demo.realworld.io\",\n    statusCode: statusCode,\n    errorMsg: errorMsg,\n    responseTimeMs: responseTime,\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "id": "673f4e19-0129-41cb-b8f2-1dcd128214fb",
+      "name": "Analyze Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "83cfba92-a128-4e8c-8f12-0cf9ab82910b",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equal"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "84cfa9e8-b8cf-4b9e-9182-01dfa82c190b",
+      "name": "Is 200 OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Wait for 10 seconds (10000ms) to allow transient state to clear\nawait new Promise(resolve => setTimeout(resolve, 10000));\nreturn $input.all();"
+      },
+      "id": "c198a28e-5b12-421f-829f-092bf983794f",
+      "name": "Wait 10 Seconds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://demo.realworld.io",
+        "options": {}
+      },
+      "id": "c198a28e-5b12-421f-829f-092bf9837950",
+      "name": "Double-Check Ping",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1200,
+        420
+      ],
+      "onError": "continueRegularInfo"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "83cfba92-a128-4e8c-8f12-0cf9ab82910c",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equal"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "84cfa9e8-b8cf-4b9e-9182-01dfa82c190c",
+      "name": "Is Still Down?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $credentials.discordWebhookUrl }}",
+        "sendHeaders": true,
+        "headers": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"Uptime Guardian Sentry\",\n  \"avatar_url\": \"https://i.imgur.com/h4fP3Xl.png\",\n  \"embeds\": [\n    {\n      \"title\": \"🔴 CRITICAL UPTIME INCIDENT DETECTED\",\n      \"color\": 15158332,\n      \"description\": \"The web application failed multiple consecutive active health probes and has been flagged as **DOWN**.\",\n      \"fields\": [\n        {\n          \"name\": \"🌐 Target Application URL\",\n          \"value\": \"{{ $('Analyze Response').item.json.targetUrl }}\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"⚠️ Primary Probe Status\",\n          \"value\": \"HTTP {{ $('Analyze Response').item.json.statusCode }}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"💥 Secondary Probe Status\",\n          \"value\": \"HTTP {{ $json.statusCode || 'Connection Timeout' }}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"⏱️ Latency Check\",\n          \"value\": \"{{ $('Analyze Response').item.json.responseTimeMs }} ms\",\n          \"inline\": true\n        }\n      ],\n      \"footer\": {\n        \"text\": \"Uptime Monitor Service - Asritha\"\n      },\n      \"timestamp\": \"{{ new Date().toISOString() }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "a98cb28e-5c77-48f8-b39f-cc7c827bfae9",
+      "name": "Discord Down Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1660,
+        460
+      ],
+      "authentication": "genericCredentialType",
+      "genericAuthType": "httpHeaderAuth"
+    },
+    {
+      "parameters": {},
+      "id": "e3cb8d29-a1b2-4dcf-8e12-b9cf128d9cfb",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        540,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $credentials.discordWebhookUrl }}",
+        "sendHeaders": true,
+        "headers": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"Uptime Guardian Sentry\",\n  \"avatar_url\": \"https://i.imgur.com/h4fP3Xl.png\",\n  \"embeds\": [\n    {\n      \"title\": \"🚨 UPTIME MONITOR PIPELINE FAILURE\",\n      \"color\": 10181046,\n      \"description\": \"An unhandled exception occurred in the Uptime Monitor pipeline itself.\",\n      \"fields\": [\n        {\n          \"name\": \"💥 Failed Node\",\n          \"value\": \"{{ $json.execution.error.node.name }}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"📦 Message\",\n          \"value\": \"{{ $json.execution.error.message }}\",\n          \"inline\": false\n        }\n      ],\n      \"footer\": {\n        \"text\": \"Uptime Monitor Self-Diagnostic Tool\"\n      },\n      \"timestamp\": \"{{ new Date().toISOString() }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "f8cb2d8e-c9f2-49aa-92ff-092bf9837cf1",
+      "name": "Discord pipeline Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        760,
+        100
+      ],
+      "authentication": "genericCredentialType",
+      "genericAuthType": "httpHeaderAuth"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Ping Web App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ping Web App": {
+      "main": [
+        [
+          {
+            "node": "Analyze Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Response": {
+      "main": [
+        [
+          {
+            "node": "Is 200 OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is 200 OK?": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Wait 10 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Double-Check Ping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Double-Check Ping": {
+      "main": [
+        [
+          {
+            "node": "Is Still Down?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Still Down?": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Discord Down Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Discord pipeline Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionTimeout": 3600
+  },
+  "meta": {
+    "instanceId": "6b6f3d7706cf40b4b25fbda195f10a86"
+  }
+}
